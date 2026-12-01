@@ -1,0 +1,38 @@
+name: Build AAPS 4.0.1 unsigned APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: nightscout/AndroidAPS
+          ref: '4.0.1'
+          fetch-depth: 1
+      - name: Verify commit
+        run: test "$(git rev-parse HEAD)" = "9c8787bc00cd6c82cdd8bce87135f9073fd05c6f"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Build unsigned full-release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleFullRelease \
+            -Dorg.gradle.jvmargs="-Xmx8g -XX:+UseParallelGC -Xss4m" \
+            -Dkotlin.daemon.jvm.options="-Xmx2g" \
+            -Dkotlin.compiler.execution.strategy="in-process" \
+            -Dorg.gradle.workers.max=8
+      - name: Publish unsigned APK as release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create unsigned-4.0.1 app/build/outputs/apk/full/release/app-full-release-unsigned.apk --repo "$GITHUB_REPOSITORY" --title "unsigned 4.0.1" --notes "unsigned build of nightscout/AndroidAPS 4.0.1 (9c8787b)"
